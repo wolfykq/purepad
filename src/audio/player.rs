@@ -13,7 +13,7 @@ use std::sync::Arc;
 use std::thread::{self, JoinHandle};
 use std::time::Duration;
 
-use anyhow::Result;
+use anyhow::{Context, Result};
 use cpal::{Device, Stream};
 use ringbuf::traits::{Producer, Split};
 use ringbuf::HeapRb;
@@ -163,7 +163,7 @@ impl Player {
         let decoder_handle = thread::Builder::new()
             .name("purepad-decoder".into())
             .spawn(move || decode_loop(ctx))
-            .expect("failed to spawn decoder thread");
+            .context("failed to spawn decoder thread")?;
 
         let control = PlayerControl {
             seek_tx,
