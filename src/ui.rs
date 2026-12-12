@@ -111,7 +111,9 @@ pub fn run_gui(player: PlayerControl, peak_db: Option<f32>, cli: &Cli) -> Result
         let player = player.clone();
         let window_weak = window.as_weak();
         window.on_adjust_volume_from_slider(move || {
-            let Some(w) = window_weak.upgrade() else { return };
+            let Some(w) = window_weak.upgrade() else {
+                return;
+            };
             let target_db = slider_to_db(w.get_volume_slider());
             player.set_volume_multiplier(db_to_linear(target_db));
             w.set_volume_db(format!("{target_db:+.1} dB").into());
@@ -258,4 +260,3 @@ mod tests {
         assert!((db_to_linear(0.0) - 1.0).abs() < 1e-6);
     }
 }
-

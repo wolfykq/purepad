@@ -1,8 +1,9 @@
 # Testing
 
-`purepad` decodes audio and writes it to a cpal output device. Automated tests
-cover the pure logic (duration parsing, gain math, resampling, channel mapping);
-everything that touches real audio hardware is verified manually.
+`purepad` decodes audio and writes it to a cpal output device through a Slint
+GUI. Automated tests cover the pure logic (duration parsing, gain math,
+resampling, channel mapping, volume mapping); everything that touches real audio
+hardware or the display is verified manually.
 
 ## Automated tests
 
@@ -15,24 +16,30 @@ cargo test
 | `cli::tests` | `MM:SS` / plain-second duration parsing and rejection of garbage |
 | `normalize::tests` | dB↔linear conversion, gain for target, target clamping |
 | `player::tests` | resampler (passthrough, up/downsample, chunk continuity), channel mapping |
-| `tui::tests` | status-line time formatting |
+| `ui::tests` | time formatting, dB↔slider round trip, linear multiplier |
+
+Other CI checks:
+
+```bash
+cargo fmt --all -- --check
+cargo clippy --all-targets -- -D warnings
+```
 
 ## Selecting an output device
 
-List available devices:
+The **Device** field shows the device chosen with `--device` (default:
+`default`). Click **Refresh** to list every real output device the system
+exposes; the names appear in the status line.
 
-```bash
-purepad --help   # shows --device flag
-```
-
-The `--device` flag accepts a partial, case-insensitive match. If the
-requested device isn't found, `purepad` prints all available devices and exits.
+The `--device` flag accepts a partial, case-insensitive match. If the requested
+device isn't found, `purepad` prints all available devices and exits.
 
 Omitting `--device` (or passing `--device default`) uses the system default.
 
 ## Manual testing without speakers
 
-A virtual null sink lets you observe the output silently:
+A virtual null sink lets you observe the output silently. This sink is created
+by you for testing only — `purepad` itself never creates virtual devices:
 
 ```bash
 pactl load-module module-null-sink sink_name=mic_sink
@@ -44,8 +51,8 @@ Then either select the sink with `--device mic_sink` (or a partial match such as
 
 ## Format / channel matrix
 
-Play one file of each format and confirm clean audio, correct pitch and a live
-status line:
+Play one file of each format and confirm clean audio, correct pitch and a moving
+progress bar:
 
 | Case | Command |
 |------|---------|
@@ -58,17 +65,35 @@ status line:
 Also confirm resampling: play a 44.1 kHz file to a 48 kHz device and vice versa
 (pitch must stay correct, not shifted).
 
-## Interactive controls
+## GUI manual test matrix
 
-| Action | Expectation |
-|--------|-------------|
-| `→` / `←` | jump ±5 s, audio restarts at the new position |
-| `Shift+→` / `Shift+←` | jump ±30 s |
-| `↑` / `↓` | volume ±3 dB, audible immediately (no 2 s lag) |
-| `Space` | pause/resume; pause is immediate |
-| `1` `:` `3` `0` `Enter` | seek to 01:30 |
-| `Esc` with pending input | cancels the input, does not quit |
-| `q` / `Esc` / `Ctrl+C` | quit and restore the terminal |
+Playback starts as soon as the window opens, so the button shows `⏸ Pause`.
+
+| Scenario | Expectation |
+|----------|-------------|
+| `purepad file.mp3` | GUI opens, file path shown, button shows `⏸ Pause` |
+| Click `⏸ Pause` | Audio pauses, progress bar freezes, button shows `▶ Play` |
+| Click `▶ Play` | Playback resumes, progress bar moves |
+| Drag position slider | Seeks to the released position |
+| Click `-5s` / `+5s` | Seeks ∓5 seconds |
+| Drag volume slider | Volume changes in real-time, label follows |
+| Click `Reset` | Volume returns to 0 dB |
+| `--device hdmi` | Device field shows `hdmi` |
+| `--volume-db -6` | Normalization applied, peak shown in the info line |
+| `--seek 1:30` | Playback starts at 01:30 |
+| Click `Refresh` | Status line lists the available output devices |
+| Close the window | Process exits cleanly |
+
+### Keyboard shortcuts
+
+The window keeps keyboard focus unless a text field or slider is focused.
+
+| Key | Action |
+|-----|--------|
+| `Space` | Play / pause |
+| `←` / `→` | Seek ∓5 seconds |
+| `↑` / `↓` | Volume ±3 dB |
+| `Esc` | Quit (hides the window) |
 
 ## Edge cases
 
@@ -78,7 +103,7 @@ Also confirm resampling: play a 44.1 kHz file to a 48 kHz device and vice versa
 - **Gain > 40 dB** → prints a warning about an unusually quiet file.
 - **Seek past the end** → clamped to the duration; playback finishes.
 - **Seek to 0 on a fresh file** → no audible glitch (buffer is flushed).
-- **Ctrl+C / `q`** → terminal restored, no dangling `purepad-decoder` thread.
-- **Piped input** (no TTY) → plays to the end without the control loop.
+- **Close the window or press `Esc`** → process exits, no dangling
+  `purepad-decoder` thread.
 - **Memory** → stream is decoded in place; RSS should stay flat regardless of
   file size (verify with `heaptrack` or `/usr/bin/time -v`).
