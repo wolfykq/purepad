@@ -326,7 +326,10 @@ fn flush_buffer(ctx: &DecodeContext) {
 struct Resampler {
     channels: usize,
     step: f64,
+    /// Global output position, in input-frame units (continues across chunks).
     position: f64,
+    /// Global index of the next input frame.
+    frame_index: u64,
     previous: Vec<f32>,
     have_previous: bool,
 }
@@ -342,6 +345,7 @@ impl Resampler {
             channels,
             step: step.max(f64::EPSILON),
             position: 0.0,
+            frame_index: 0,
             previous: vec![0.0; channels.max(1)],
             have_previous: false,
         }
@@ -349,6 +353,7 @@ impl Resampler {
 
     fn reset(&mut self) {
         self.position = 0.0;
+        self.frame_index = 0;
         self.have_previous = false;
     }
 
@@ -361,19 +366,18 @@ impl Resampler {
         // Same rate: straight copy.
         if (self.step - 1.0).abs() < 1e-9 {
             output.extend_from_slice(input);
+            self.frame_index += (input.len() / channels) as u64;
             return;
         }
 
-        let frames = input.len() / channels;
-        for frame_index in 0..frames {
-            let current = &input[frame_index * channels..(frame_index + 1) * channels];
+        for current in input.chunks_exact(channels) {
             if !self.have_previous {
                 self.previous.copy_from_slice(current);
                 self.have_previous = true;
             }
 
-            let lower = frame_index as f64 - 1.0;
-            let upper = frame_index as f64;
+            let lower = self.frame_index as f64 - 1.0;
+            let upper = self.frame_index as f64;
             while self.position <= upper {
                 let frac = (self.position - lower).clamp(0.0, 1.0) as f32;
                 for channel in 0..channels {
@@ -384,6 +388,7 @@ impl Resampler {
                 self.position += self.step;
             }
             self.previous.copy_from_slice(current);
+            self.frame_index += 1;
         }
     }
 }
@@ -409,5 +414,62 @@ fn map_channels(input: &[f32], in_channels: usize, out_channels: usize, output: 
             };
             output.push(value);
         }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn resampler_passthrough_when_rates_match() {
+        let mut r = Resampler::new(1, 48_000, 48_000);
+        let mut out = Vec::new();
+        r.process(&[1.0, 2.0, 3.0, 4.0], &mut out);
+        assert_eq!(out, vec![1.0, 2.0, 3.0, 4.0]);
+    }
+
+    #[test]
+    fn resampler_downsamples_by_two() {
+        let mut r = Resampler::new(1, 4, 2);
+        let mut out = Vec::new();
+        r.process(&[0.0, 1.0, 2.0, 3.0, 4.0, 5.0], &mut out);
+        assert_eq!(out, vec![0.0, 2.0, 4.0]);
+    }
+
+    #[test]
+    fn resampler_upsamples_by_two() {
+        let mut r = Resampler::new(1, 2, 4);
+        let mut out = Vec::new();
+        r.process(&[0.0, 1.0], &mut out);
+        assert_eq!(out, vec![0.0, 0.5, 1.0]);
+    }
+
+    #[test]
+    fn resampler_is_continuous_across_chunks() {
+        let mut whole = Resampler::new(1, 2, 4);
+        let mut whole_out = Vec::new();
+        whole.process(&[0.0, 1.0, 2.0, 3.0], &mut whole_out);
+
+        let mut chunked = Resampler::new(1, 2, 4);
+        let mut chunked_out = Vec::new();
+        chunked.process(&[0.0, 1.0], &mut chunked_out);
+        chunked.process(&[2.0, 3.0], &mut chunked_out);
+
+        assert_eq!(whole_out, chunked_out);
+    }
+
+    #[test]
+    fn maps_mono_to_stereo() {
+        let mut out = Vec::new();
+        map_channels(&[0.5, -0.5], 1, 2, &mut out);
+        assert_eq!(out, vec![0.5, 0.5, -0.5, -0.5]);
+    }
+
+    #[test]
+    fn maps_stereo_to_mono_by_averaging() {
+        let mut out = Vec::new();
+        map_channels(&[1.0, 0.0, 0.5, 0.5], 2, 1, &mut out);
+        assert_eq!(out, vec![0.5, 0.5]);
     }
 }
