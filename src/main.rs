@@ -1,4 +1,4 @@
-//! purepad — play an audio file to a (virtual) microphone.
+//! purepad — play an audio file to any output device.
 
 mod audio;
 mod cli;

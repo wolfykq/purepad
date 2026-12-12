@@ -2,7 +2,7 @@
 name = "purepad"
 version = "0.1.0"
 edition = "2021"
-description = "Play audio files to a virtual microphone with seek and volume normalization"
+description = "Play audio files to any output device with seek and volume normalization"
 license = "MIT"
 
 [dependencies]

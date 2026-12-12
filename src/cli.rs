@@ -4,18 +4,19 @@ use std::path::PathBuf;
 
 use clap::Parser;
 
-/// Play audio to a virtual microphone.
+/// Play an audio file to any output device with interactive seek and volume control.
 #[derive(Debug, Parser)]
 #[command(
     name = "purepad",
-    about = "Play audio to a virtual microphone",
+    about = "Play an audio file to an output device of your choice",
     version
 )]
 pub struct Cli {
     /// Path to the audio file.
     pub file: PathBuf,
 
-    /// Output device name or partial match (e.g. "virtmic", "pulse").
+    /// Output device name or partial match (e.g. "hdmi", "headphones", "usb").
+    /// Use "default" for the system default device.
     #[arg(short, long, default_value = "default")]
     pub device: String,
 

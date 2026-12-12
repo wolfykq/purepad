@@ -17,9 +17,22 @@ cargo test
 | `player::tests` | resampler (passthrough, up/downsample, chunk continuity), channel mapping |
 | `tui::tests` | status-line time formatting |
 
-## Manual prerequisites
+## Selecting an output device
 
-A virtual sink is needed to observe the output without speakers:
+List available devices:
+
+```bash
+purepad --help   # shows --device flag
+```
+
+The `--device` flag accepts a partial, case-insensitive match. If the
+requested device isn't found, `purepad` prints all available devices and exits.
+
+Omitting `--device` (or passing `--device default`) uses the system default.
+
+## Manual testing without speakers
+
+A virtual null sink lets you observe the output silently:
 
 ```bash
 pactl load-module module-null-sink sink_name=mic_sink
