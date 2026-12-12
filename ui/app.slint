@@ -22,8 +22,8 @@ export component MainWindow inherits Window {
     callback play-clicked();
     callback pause-clicked();
     callback seek-relative(delta: float);
-    callback seek-absolute(seconds: float);
-    callback adjust-volume-db(delta: float);
+    callback seek-from-slider(fraction: float);
+    callback adjust-volume-from-slider();
     callback reset-volume();
     callback device-refresh();
 
@@ -78,9 +78,9 @@ export component MainWindow inherits Window {
                 maximum: 1.0;
                 value <=> root.progress;
                 horizontal-stretch: 1;
-                changed(pos) => {
-                    // Seeking is done by Rust (multiplied by the duration).
-                    root.seek-absolute(pos);
+                released(pos) => {
+                    // Only seek once the user stops dragging the knob.
+                    root.seek-from-slider(pos);
                 }
             }
             Text { text: root.time-total; font-size: 14px; vertical-alignment: center; }
@@ -119,6 +119,11 @@ export component MainWindow inherits Window {
                 maximum: 1.0;
                 value <=> root.volume-slider;
                 horizontal-stretch: 1;
+                changed(value) => {
+                    // `volume-slider` is already updated via the two-way binding;
+                    // Rust reads it back and converts it to dB.
+                    root.adjust-volume-from-slider();
+                }
             }
             Button {
                 text: "Reset";

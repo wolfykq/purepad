@@ -79,29 +79,26 @@ pub fn run_gui(player: PlayerControl, peak_db: Option<f32>, cli: &Cli) -> Result
         window.on_seek_relative(move |delta| player.seek_relative(delta as f64));
     }
 
-    // --- Seek absolute (position slider) ---
+    // --- Seek to a fraction of the track (position slider, on release) ---
     {
         let player = player.clone();
-        window.on_seek_absolute(move |fraction| {
+        window.on_seek_from_slider(move |fraction| {
             if let Some(duration) = player.duration() {
                 let target = (fraction as f64 * duration).clamp(0.0, duration);
-                // Ignore tiny changes caused by the progress updates we push out.
-                if (target - player.position()).abs() > 1.0 {
-                    player.seek(target);
-                }
+                player.seek(target);
             }
         });
     }
 
-    // --- Adjust volume by a dB delta ---
+    // --- Volume slider moved: read the new value and apply it ---
     {
         let player = player.clone();
         let window_weak = window.as_weak();
-        window.on_adjust_volume_db(move |delta| {
-            let new_db = player.adjust_volume_db(delta);
-            window_weak
-                .upgrade_in_event_loop(move |w| set_volume(&w, new_db))
-                .ok();
+        window.on_adjust_volume_from_slider(move || {
+            let Some(w) = window_weak.upgrade() else { return };
+            let target_db = slider_to_db(w.get_volume_slider());
+            player.set_volume_multiplier(db_to_linear(target_db));
+            w.set_volume_db(format!("{target_db:+.1} dB").into());
         });
     }
 
@@ -161,6 +158,16 @@ fn db_to_slider(db: f32) -> f32 {
     ((db - MIN_VOLUME_DB) / (MAX_VOLUME_DB - MIN_VOLUME_DB)).clamp(0.0, 1.0)
 }
 
+/// Map the 0.0 .. 1.0 slider range back to a dB level.
+fn slider_to_db(position: f32) -> f32 {
+    MIN_VOLUME_DB + position.clamp(0.0, 1.0) * (MAX_VOLUME_DB - MIN_VOLUME_DB)
+}
+
+/// Convert a dB level to a linear amplitude multiplier.
+fn db_to_linear(db: f32) -> f32 {
+    10f32.powf(db / 20.0)
+}
+
 fn format_time(seconds: f64) -> String {
     let total = seconds.max(0.0) as u64;
     format!("{:02}:{:02}", total / 60, total % 60)
@@ -168,13 +175,26 @@ fn format_time(seconds: f64) -> String {
 
 #[cfg(test)]
 mod tests {
-    use super::format_time;
+    use super::{db_to_linear, db_to_slider, format_time, slider_to_db};
 
     #[test]
     fn formats_time() {
         assert_eq!(format_time(0.0), "00:00");
         assert_eq!(format_time(90.0), "01:30");
         assert_eq!(format_time(3599.0), "59:59");
+    }
+
+    #[test]
+    fn volume_slider_round_trips() {
+        for db in [-60.0f32, -24.0, 0.0, 12.0] {
+            let round_tripped = slider_to_db(db_to_slider(db));
+            assert!((round_tripped - db).abs() < 0.01, "{db} -> {round_tripped}");
+        }
+    }
+
+    #[test]
+    fn zero_db_has_unit_multiplier() {
+        assert!((db_to_linear(0.0) - 1.0).abs() < 1e-6);
     }
 }
 
