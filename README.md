@@ -1,9 +1,10 @@
 # purepad
 
-A lightweight, streaming audio player for Linux that plays a file into a
-**virtual microphone**. Point your conferencing/streaming app at the virtual
-source and play sounds into the call — no virtual cable plumbing required
-beyond one PulseAudio/PipeWire module.
+A lightweight, streaming audio player for Linux with a [Slint] GUI. It plays a
+file **directly to any output device** visible to cpal — speakers, headphones,
+USB headsets, HDMI outputs, or the system default. `purepad` never creates
+virtual devices or loads PipeWire/PulseAudio modules; if you want to route the
+sound somewhere specific, create that route yourself and point `--device` at it.
 
 `purepad` is built for low memory and low CPU use:
 
@@ -12,7 +13,7 @@ beyond one PulseAudio/PipeWire module.
   realtime audio callback; no allocation in the audio path.
 - **Direct output** through [cpal] to the default device or a named one.
 - **Peak normalization** to a target dBFS level (up to 120 dB of range).
-- **Interactive terminal controls**: seek, pause, volume.
+- **Slint GUI**: seek, pause, volume, device list, keyboard shortcuts.
 
 ## Install
 
@@ -34,24 +35,26 @@ Building from source on Debian/Ubuntu requires the ALSA development headers:
 sudo apt-get install libasound2-dev
 ```
 
-## Virtual microphone setup
+The GUI needs a running Wayland or X11 session.
 
-PipeWire/PulseAudio exposes a "null sink"; its monitor becomes a source you can
-select in your apps.
+## Routing the output
+
+`purepad` writes PCM straight to the device you select — there is no hidden
+virtual device. To send the sound into a conferencing app, create a null sink
+(and its monitor source) yourself and select it as the device:
 
 ```bash
 pactl load-module module-null-sink sink_name=mic_sink
 pactl load-module module-remap-source master=mic_sink.monitor source_name=virtmic
 ```
 
-Then select `virtmic` as the microphone in your app and play into the sink:
+Then pick `virtmic` as the microphone in your app and play into the sink:
 
 ```bash
 purepad audio.wav --device mic_sink
 ```
 
-To make it permanent, add the two `pactl` lines to your PipeWire/PulseAudio
-startup configuration.
+The `Refresh` button in the GUI lists the devices the system currently exposes.
 
 ## Usage
 
@@ -72,14 +75,26 @@ purepad audio.wav --device virtmic --volume-db -6
 
 ### Controls
 
+Playback starts as soon as the window opens; the transport button then shows
+`⏸ Pause`.
+
+| Control | Action |
+|---------|--------|
+| `▶ Play` / `⏸ Pause` button | Start / pause playback |
+| `⏮ -5s` / `⏭ +5s` buttons | Seek ∓5 seconds |
+| Position slider | Drag and release to seek |
+| Volume slider | Change volume in real time |
+| `Reset` button | Volume back to 0 dB |
+| `Refresh` button | List the available output devices |
+
+Keyboard shortcuts (active unless a text field or slider has focus):
+
 | Key | Action |
 |-----|--------|
+| `Space` | Play / pause |
 | `←` / `→` | Seek ∓5 seconds |
-| `Shift+←` / `Shift+→` | Seek ∓30 seconds |
 | `↑` / `↓` | Volume ±3 dB |
-| `Space` | Pause / resume |
-| `0`-`9`, `:` | Type a timestamp, then `Enter` to seek |
-| `q` / `Esc` / `Ctrl+C` | Quit |
+| `Esc` | Quit |
 
 Supported formats: MP3, AAC/M4A, FLAC, OGG Vorbis, WAV. Sample rate and channel
 count are converted to whatever the output device accepts.
@@ -107,3 +122,4 @@ MIT — see [LICENSE](LICENSE).
 [symphonia]: https://github.com/pdeljanov/symphonia
 [cpal]: https://github.com/RustAudio/cpal
 [ringbuf]: https://github.com/agerasev/ringbuf
+[slint]: https://slint.dev
