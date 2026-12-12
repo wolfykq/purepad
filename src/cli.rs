@@ -6,7 +6,11 @@ use clap::Parser;
 
 /// Play audio to a virtual microphone.
 #[derive(Debug, Parser)]
-#[command(name = "purepad", about = "Play audio to a virtual microphone", version)]
+#[command(
+    name = "purepad",
+    about = "Play audio to a virtual microphone",
+    version
+)]
 pub struct Cli {
     /// Path to the audio file.
     pub file: PathBuf,

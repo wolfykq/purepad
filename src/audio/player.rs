@@ -86,7 +86,8 @@ impl PlayerControl {
 
     /// Set the linear volume multiplier.
     pub fn set_volume_multiplier(&self, multiplier: f32) {
-        self.output.set_volume(multiplier.clamp(MIN_VOLUME, MAX_VOLUME));
+        self.output
+            .set_volume(multiplier.clamp(MIN_VOLUME, MAX_VOLUME));
     }
 
     /// Adjust the volume by `delta_db` decibels (relative to the current level).
@@ -381,8 +382,8 @@ impl Resampler {
             while self.position <= upper {
                 let frac = (self.position - lower).clamp(0.0, 1.0) as f32;
                 for channel in 0..channels {
-                    let value = self.previous[channel]
-                        + (current[channel] - self.previous[channel]) * frac;
+                    let value =
+                        self.previous[channel] + (current[channel] - self.previous[channel]) * frac;
                     output.push(value);
                 }
                 self.position += self.step;
