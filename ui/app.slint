@@ -1,7 +1,136 @@
-// ui/app.slint — Purepad GUI.
-// Placeholder window; the full layout is added in the next phase.
+// ui/app.slint — minimal Purepad GUI.
+import { Button, LineEdit, Slider } from "std-widgets.slint";
+
 export component MainWindow inherits Window {
     title: "Purepad";
     preferred-width: 520px;
     preferred-height: 360px;
+
+    // --- Properties (read/write from Rust) ---
+    in-out property <string> file-path: "";
+    in-out property <string> device-name: "default";
+    in-out property <string> status-text: "Ready";
+    in-out property <string> time-current: "00:00";
+    in-out property <string> time-total: "--:--";
+    in-out property <string> volume-db: "+0.0 dB";
+    in-out property <string> peak-db: "--.- dBFS";
+    in-out property <bool> playing: false;
+    in-out property <float> progress: 0.0;      // 0.0 .. 1.0
+    in-out property <float> volume-slider: 0.5; // 0.0 .. 1.0 mapped to dB
+
+    // --- Callbacks (invoked by the UI, handled by Rust) ---
+    callback play-clicked();
+    callback pause-clicked();
+    callback seek-relative(delta: float);
+    callback seek-absolute(seconds: float);
+    callback adjust-volume-db(delta: float);
+    callback reset-volume();
+    callback device-refresh();
+
+    // --- Layout ---
+    VerticalLayout {
+        padding: 12px;
+        spacing: 8px;
+
+        // Row 1: file path + browse
+        HorizontalLayout {
+            spacing: 6px;
+            Text { text: "File:"; vertical-alignment: center; }
+            LineEdit {
+                text <=> root.file-path;
+                placeholder-text: "Path to an audio file...";
+                horizontal-stretch: 1;
+            }
+            Button {
+                text: "Pick...";
+                clicked => { root.file-path = "File picker not implemented yet"; }
+            }
+        }
+
+        // Row 2: device
+        HorizontalLayout {
+            spacing: 6px;
+            Text { text: "Device:"; vertical-alignment: center; }
+            LineEdit {
+                text <=> root.device-name;
+                placeholder-text: "default";
+                horizontal-stretch: 1;
+            }
+            Button {
+                text: "Refresh";
+                clicked => { root.device-refresh(); }
+            }
+        }
+
+        // Row 3: info line (peak + duration)
+        HorizontalLayout {
+            spacing: 16px;
+            Text { text: "Peak: " + root.peak-db; }
+            Text { text: "Duration: " + root.time-total; }
+        }
+
+        // Row 4: progress bar + time labels
+        HorizontalLayout {
+            spacing: 8px;
+            Text { text: root.time-current; font-size: 14px; vertical-alignment: center; }
+            Slider {
+                minimum: 0.0;
+                maximum: 1.0;
+                value <=> root.progress;
+                horizontal-stretch: 1;
+                changed(pos) => {
+                    // Seeking is done by Rust (multiplied by the duration).
+                    root.seek-absolute(pos);
+                }
+            }
+            Text { text: root.time-total; font-size: 14px; vertical-alignment: center; }
+        }
+
+        // Row 5: transport buttons
+        HorizontalLayout {
+            spacing: 8px;
+            alignment: center;
+            Button {
+                text: "⏮ -5s";
+                clicked => { root.seek-relative(-5.0); }
+            }
+            Button {
+                text: root.playing ? "⏸ Pause" : "▶ Play";
+                clicked => {
+                    if root.playing {
+                        root.pause-clicked();
+                    } else {
+                        root.play-clicked();
+                    }
+                }
+            }
+            Button {
+                text: "⏭ +5s";
+                clicked => { root.seek-relative(5.0); }
+            }
+        }
+
+        // Row 6: volume slider
+        HorizontalLayout {
+            spacing: 8px;
+            Text { text: "Vol: " + root.volume-db; vertical-alignment: center; }
+            Slider {
+                minimum: 0.0;
+                maximum: 1.0;
+                value <=> root.volume-slider;
+                horizontal-stretch: 1;
+            }
+            Button {
+                text: "Reset";
+                clicked => { root.reset-volume(); }
+            }
+        }
+
+        // Row 7: status bar
+        Text {
+            text: root.status-text;
+            font-size: 12px;
+            color: #888888;
+        }
+    }
 }
