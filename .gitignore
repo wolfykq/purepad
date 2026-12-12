@@ -1,0 +1,7 @@
+/target
+
+# Test media files
+*.wav
+*.mp3
+*.flac
+*.ogg

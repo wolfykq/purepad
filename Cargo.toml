@@ -1,0 +1,32 @@
+[package]
+name = "purepad"
+version = "0.1.0"
+edition = "2021"
+description = "Play audio files to a virtual microphone with seek and volume normalization"
+license = "MIT"
+
+[dependencies]
+# CLI
+clap = { version = "4", features = ["derive"] }
+
+# Audio decoding (pure Rust, no system deps)
+symphonia = { version = "0.5", features = ["mp3", "aac", "flac", "vorbis", "wav", "isomp4", "ogg"] }
+
+# Audio output (cross-platform, low-level)
+cpal = "0.15"
+
+# Lock-free SPSC ring buffer for the audio pipeline
+ringbuf = "0.4"
+
+# Terminal raw mode for interactive controls
+crossterm = "0.28"
+
+# Error handling and logging
+anyhow = "1"
+log = "0.4"
+env_logger = "0.11"
+
+[profile.release]
+lto = true
+codegen-units = 1
+strip = true
