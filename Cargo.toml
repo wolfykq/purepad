@@ -18,13 +18,19 @@ cpal = "0.15"
 # Lock-free SPSC ring buffer for the audio pipeline
 ringbuf = "0.4"
 
-# Terminal raw mode for interactive controls
-crossterm = "0.28"
+# Slint GUI (replaces the crossterm terminal UI)
+# `compat-1-2` is the oldest syntax-compatibility mode and is what Slint 1.19
+# enables by default; it keeps the markup accepted by earlier 1.x compilers.
+slint = { version = "1.19", features = ["compat-1-2"] }
 
 # Error handling and logging
 anyhow = "1"
 log = "0.4"
 env_logger = "0.11"
+
+[build-dependencies]
+# Compiles ui/app.slint into Rust code at build time
+slint-build = "1.19"
 
 [profile.release]
 lto = true

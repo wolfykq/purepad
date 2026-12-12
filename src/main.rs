@@ -2,7 +2,11 @@
 
 mod audio;
 mod cli;
-mod tui;
+// NOTE: `tui` is kept on disk as a reference for the control logic but is no
+// longer compiled; the Slint GUI replaces it (see src/ui.rs).
+// mod tui;
+
+use std::time::Duration;
 
 use anyhow::{anyhow, Result};
 use clap::Parser;
@@ -64,9 +68,14 @@ fn run() -> Result<()> {
         }
     }
 
-    // 5. Start playback and hand control to the UI.
+    // 5. Start playback and wait for it to finish.
     let player = Player::play(decoder, &device, &out, start_position, gain)?;
-    tui::run_control_loop(player.control(), peak_db)?;
+
+    // TODO: remove after the Slint UI is wired up.
+    let _ = peak_db;
+    while !player.control().is_finished() {
+        std::thread::sleep(Duration::from_millis(100));
+    }
 
     Ok(())
 }
