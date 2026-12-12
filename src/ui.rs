@@ -8,6 +8,7 @@ use std::time::Duration;
 use anyhow::Result;
 use slint::{ComponentHandle, Timer, TimerMode};
 
+use crate::audio::output;
 use crate::audio::player::PlayerControl;
 use crate::cli::Cli;
 
@@ -73,6 +74,21 @@ pub fn run_gui(player: PlayerControl, peak_db: Option<f32>, cli: &Cli) -> Result
         });
     }
 
+    // --- Toggle play/pause (Space bar) ---
+    {
+        let player = player.clone();
+        let window_weak = window.as_weak();
+        window.on_toggle_playback(move || {
+            let paused = player.toggle_pause();
+            window_weak
+                .upgrade_in_event_loop(move |w| {
+                    w.set_playing(!paused);
+                    w.set_status_text(if paused { "Paused" } else { "Playing…" }.into());
+                })
+                .ok();
+        });
+    }
+
     // --- Seek relative (±5 s buttons) ---
     {
         let player = player.clone();
@@ -102,6 +118,18 @@ pub fn run_gui(player: PlayerControl, peak_db: Option<f32>, cli: &Cli) -> Result
         });
     }
 
+    // --- Adjust volume by a dB delta (Up/Down keys) ---
+    {
+        let player = player.clone();
+        let window_weak = window.as_weak();
+        window.on_adjust_volume_db(move |delta| {
+            let new_db = player.adjust_volume_db(delta);
+            window_weak
+                .upgrade_in_event_loop(move |w| set_volume(&w, new_db))
+                .ok();
+        });
+    }
+
     // --- Reset volume to 0 dB ---
     {
         let player = player.clone();
@@ -113,6 +141,39 @@ pub fn run_gui(player: PlayerControl, peak_db: Option<f32>, cli: &Cli) -> Result
                 .ok();
         });
     }
+
+    // --- Refresh the list of real output devices (no virtual devices) ---
+    {
+        let window_weak = window.as_weak();
+        window.on_device_refresh(move || {
+            let devices = output::list_output_devices();
+            let list = if devices.is_empty() {
+                "(none)".to_string()
+            } else {
+                devices.join(", ")
+            };
+            window_weak
+                .upgrade_in_event_loop(move |w| {
+                    w.set_status_text(format!("Devices: {list}").into());
+                })
+                .ok();
+        });
+    }
+
+    // --- Escape quits by hiding the window (which ends the event loop) ---
+    {
+        let window_weak = window.as_weak();
+        window.on_request_quit(move || {
+            if let Some(w) = window_weak.upgrade() {
+                let _ = w.hide();
+            }
+        });
+    }
+
+    // --- Title-bar close button: hide the window instead of ignoring it ---
+    window
+        .window()
+        .on_close_requested(|| slint::CloseRequestResponse::HideWindow);
 
     // --- Periodic position updater (100 ms) ---
     let timer = Timer::default();
