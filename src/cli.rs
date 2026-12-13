@@ -1,4 +1,7 @@
 //! Command-line interface definition and helpers.
+//!
+//! Every argument is optional: the GUI can be filled in at runtime, and the
+//! flags only pre-fill the corresponding fields.
 
 use std::path::PathBuf;
 
@@ -12,8 +15,8 @@ use clap::Parser;
     version
 )]
 pub struct Cli {
-    /// Path to the audio file.
-    pub file: PathBuf,
+    /// Path to the audio file (optional — can be set in the GUI).
+    pub file: Option<PathBuf>,
 
     /// Output device name or partial match (e.g. "hdmi", "headphones", "usb").
     /// Use "default" for the system default device.
