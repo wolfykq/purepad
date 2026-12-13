@@ -42,9 +42,10 @@ pub fn run_gui(player: PlayerControl, peak_db: Option<f32>, cli: &Cli) -> Result
     set_volume(&window, player.volume_db());
 
     // Playback starts immediately, so reflect the real state.
-    let playing = !player.is_paused();
-    window.set_playing(playing);
-    window.set_status_text(if playing { "Playing…" } else { "Paused" }.into());
+    let paused = player.is_paused();
+    window.set_ui_state("playing".into());
+    window.set_paused(paused);
+    window.set_status_text(if paused { "Paused" } else { "Playing…" }.into());
 
     // --- Play / pause ---
     {
@@ -54,7 +55,7 @@ pub fn run_gui(player: PlayerControl, peak_db: Option<f32>, cli: &Cli) -> Result
             player.set_paused(false);
             window_weak
                 .upgrade_in_event_loop(|w| {
-                    w.set_playing(true);
+                    w.set_paused(false);
                     w.set_status_text("Playing…".into());
                 })
                 .ok();
@@ -64,26 +65,13 @@ pub fn run_gui(player: PlayerControl, peak_db: Option<f32>, cli: &Cli) -> Result
         let player = player.clone();
         let window_weak = window.as_weak();
         window.on_pause_clicked(move || {
-            player.set_paused(true);
+            if !player.is_paused() {
+                player.toggle_pause();
+            }
             window_weak
                 .upgrade_in_event_loop(|w| {
-                    w.set_playing(false);
+                    w.set_paused(true);
                     w.set_status_text("Paused".into());
-                })
-                .ok();
-        });
-    }
-
-    // --- Toggle play/pause (Space bar) ---
-    {
-        let player = player.clone();
-        let window_weak = window.as_weak();
-        window.on_toggle_playback(move || {
-            let paused = player.toggle_pause();
-            window_weak
-                .upgrade_in_event_loop(move |w| {
-                    w.set_playing(!paused);
-                    w.set_status_text(if paused { "Paused" } else { "Playing…" }.into());
                 })
                 .ok();
         });
@@ -95,10 +83,10 @@ pub fn run_gui(player: PlayerControl, peak_db: Option<f32>, cli: &Cli) -> Result
         window.on_seek_relative(move |delta| player.seek_relative(delta as f64));
     }
 
-    // --- Seek to a fraction of the track (position slider, on release) ---
+    // --- Seek to a fraction of the track (position slider) ---
     {
         let player = player.clone();
-        window.on_seek_from_slider(move |fraction| {
+        window.on_seek_absolute(move |fraction| {
             if let Some(duration) = player.duration() {
                 let target = (fraction as f64 * duration).clamp(0.0, duration);
                 player.seek(target);
@@ -147,7 +135,7 @@ pub fn run_gui(player: PlayerControl, peak_db: Option<f32>, cli: &Cli) -> Result
     // --- Refresh the list of real output devices (no virtual devices) ---
     {
         let window_weak = window.as_weak();
-        window.on_device_refresh(move || {
+        window.on_refresh_devices(move || {
             let devices = output::list_output_devices();
             let list = if devices.is_empty() {
                 "(none)".to_string()
@@ -156,19 +144,10 @@ pub fn run_gui(player: PlayerControl, peak_db: Option<f32>, cli: &Cli) -> Result
             };
             window_weak
                 .upgrade_in_event_loop(move |w| {
-                    w.set_status_text(format!("Devices: {list}").into());
+                    w.set_available_devices(list.into());
+                    w.set_status_text("Device list refreshed.".into());
                 })
                 .ok();
-        });
-    }
-
-    // --- Escape quits by hiding the window (which ends the event loop) ---
-    {
-        let window_weak = window.as_weak();
-        window.on_request_quit(move || {
-            if let Some(w) = window_weak.upgrade() {
-                let _ = w.hide();
-            }
         });
     }
 
@@ -195,7 +174,7 @@ pub fn run_gui(player: PlayerControl, peak_db: Option<f32>, cli: &Cli) -> Result
                         }
                     }
                     if finished {
-                        w.set_playing(false);
+                        w.set_paused(true);
                         w.set_status_text("Finished".into());
                     }
                 })
