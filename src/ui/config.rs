@@ -8,23 +8,18 @@ use log::warn;
 use slint::ComponentHandle;
 
 use crate::audio::decoder::AudioDecoder;
-use crate::audio::player::{Player, PlayerControl};
+use crate::audio::player::Player;
 use crate::audio::{normalize, output};
 use crate::cli::{self, Cli};
 
 use super::helpers::{format_time, resolve_device};
-use super::{optional_db, MainWindow};
+use super::{optional_db, GuiState, MainWindow};
 
 /// Wire refresh, analyze and play.
-pub fn wire(
-    window: &MainWindow,
-    player_cell: &Rc<RefCell<Option<PlayerControl>>>,
-    duration_cell: &Rc<RefCell<Option<f64>>>,
-    cli: &Cli,
-) {
+pub fn wire(window: &MainWindow, state: &Rc<RefCell<GuiState>>, cli: &Cli) {
     wire_refresh(window);
     wire_analyze(window);
-    wire_play(window, player_cell, duration_cell);
+    wire_play(window, state);
     preselect_file(window, cli);
 }
 
@@ -100,13 +95,8 @@ fn wire_analyze(window: &MainWindow) {
 }
 
 /// Open decoder → resolve device → normalize → seek → start player.
-fn wire_play(
-    window: &MainWindow,
-    player_cell: &Rc<RefCell<Option<PlayerControl>>>,
-    duration_cell: &Rc<RefCell<Option<f64>>>,
-) {
-    let pc = player_cell.clone();
-    let dc = duration_cell.clone();
+fn wire_play(window: &MainWindow, state: &Rc<RefCell<GuiState>>) {
+    let state = state.clone();
     let win_weak = window.as_weak();
     window.on_play_clicked(move || {
         let Some(w) = win_weak.upgrade() else {
@@ -164,9 +154,15 @@ fn wire_play(
                 return;
             }
         };
-        let control = player.control();
-        *dc.borrow_mut() = control.duration();
-        *pc.borrow_mut() = Some(control);
+
+        {
+            let control = player.control();
+            let mut st = state.borrow_mut();
+            st.stop();
+            st.duration = control.duration();
+            st.control = Some(control);
+            st.player = Some(player);
+        }
 
         w.set_ui_state("playing".into());
         w.set_paused(false);
@@ -174,9 +170,6 @@ fn wire_play(
         w.set_rms_db(optional_db(rms_db).into());
         w.set_gain_db(format!("{:+.1} dB", normalize::linear_to_db(gain)).into());
         w.set_status_text("Playing...".into());
-
-        // Keep the Player (and its cpal Stream) alive for the session.
-        std::mem::forget(player);
     });
 }
 
