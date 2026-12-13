@@ -18,9 +18,10 @@ cpal = "0.15"
 # Lock-free SPSC ring buffer for the audio pipeline
 ringbuf = "0.4"
 
-# Slint GUI (replaces the crossterm terminal UI)
-# `compat-1-2` is the oldest syntax-compatibility mode and is what Slint 1.19
-# enables by default; it keeps the markup accepted by earlier 1.x compilers.
+# Slint GUI (replaces the crossterm terminal UI).
+# `compat-1-2` is the oldest syntax-compatibility mode available in Slint 1.19
+# (only `compat-1-0`, `compat-1-2` and `compat-1-18` exist); it keeps the markup
+# accepted by earlier 1.x compilers.
 slint = { version = "1.19", features = ["compat-1-2"] }
 
 # Error handling and logging
