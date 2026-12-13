@@ -33,6 +33,9 @@ pub(crate) struct GuiState {
     duration: Option<f64>,
     /// Debounced seek target (see `playback::wire_seek`).
     pending_seek: Option<f64>,
+    /// True while the user drags the position slider; the position timer then
+    /// stops overwriting `progress`.
+    scrubbing: bool,
     position_timer: Timer,
     seek_timer: Timer,
 }
@@ -41,6 +44,7 @@ impl GuiState {
     /// Drop the active session, joining the decoder thread.
     fn stop(&mut self) {
         self.pending_seek = None;
+        self.scrubbing = false;
         self.duration = None;
         self.control = None;
         self.player = None;

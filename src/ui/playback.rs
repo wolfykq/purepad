@@ -81,7 +81,15 @@ fn wire_seek(window: &MainWindow, state: &Rc<RefCell<GuiState>>) {
             let Some(duration) = st.duration.filter(|d| *d > 0.0) else {
                 return;
             };
-            st.pending_seek = Some((fraction as f64 * duration).clamp(0.0, duration));
+            let target = (fraction as f64 * duration).clamp(0.0, duration);
+            // Ignore updates written by the position timer itself.
+            if let Some(control) = st.control.as_ref() {
+                if (target - control.position()).abs() < 0.5 {
+                    return;
+                }
+            }
+            st.pending_seek = Some(target);
+            st.scrubbing = true;
 
             let weak = Rc::downgrade(&state);
             st.seek_timer.start(
@@ -92,6 +100,7 @@ fn wire_seek(window: &MainWindow, state: &Rc<RefCell<GuiState>>) {
                         return;
                     };
                     let mut st = state.borrow_mut();
+                    st.scrubbing = false;
                     if let Some(target) = st.pending_seek.take() {
                         if let Some(control) = st.control.as_ref() {
                             if (target - control.position()).abs() > 1.0 {
@@ -191,19 +200,26 @@ pub fn start_timers(window: &MainWindow, state: &Rc<RefCell<GuiState>>) {
             if w.get_ui_state().as_str() != "playing" {
                 return;
             }
-            let (position, finished, duration) = {
+            let (position, finished, duration, scrubbing) = {
                 let st = state.borrow();
                 let Some(control) = st.control.as_ref() else {
                     return;
                 };
-                (control.position(), control.is_finished(), st.duration)
+                (
+                    control.position(),
+                    control.is_finished(),
+                    st.duration,
+                    st.scrubbing,
+                )
             };
             // The borrow is released: updating `progress` re-enters the
             // `seek-absolute` callback, which borrows the state again.
             w.set_time_current(format_time(position).into());
-            if let Some(total) = duration {
-                if total > 0.0 {
-                    w.set_progress((position / total).clamp(0.0, 1.0) as f32);
+            if !scrubbing {
+                if let Some(total) = duration {
+                    if total > 0.0 {
+                        w.set_progress((position / total).clamp(0.0, 1.0) as f32);
+                    }
                 }
             }
             if finished {
