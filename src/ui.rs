@@ -1,8 +1,8 @@
 //! Slint GUI glue with full lifecycle management.
 //!
-//! The player lives in `Rc<RefCell<Option<PlayerControl>>>`: `None` in the
-//! config state, `Some` while playing. Every transition (open, analyze, play,
-//! stop) is driven from the window.
+//! Everything is driven from the window: opening, analyzing, playing, pausing,
+//! seeking and stopping. The active session lives in [`GuiState`], which is
+//! owned through `Rc<RefCell<...>>` by all callbacks.
 //!
 //! All callbacks run on the main thread (the Slint event loop) and operate on
 //! cheap, internally synchronized [`PlayerControl`] clones.
@@ -11,9 +11,9 @@ use std::cell::RefCell;
 use std::rc::Rc;
 
 use anyhow::Result;
-use slint::ComponentHandle;
+use slint::{ComponentHandle, Timer};
 
-use crate::audio::player::PlayerControl;
+use crate::audio::player::{Player, PlayerControl};
 use crate::cli::Cli;
 
 mod config;
@@ -22,17 +22,51 @@ mod playback;
 
 slint::include_modules!();
 
+/// Long-lived UI state: the active session plus the timers that drive it.
+pub(crate) struct GuiState {
+    /// Owns the cpal stream and the decoder thread. `None` in the config state.
+    player: Option<Player>,
+    /// Cloneable handle to the live player, `None` in the config state.
+    control: Option<PlayerControl>,
+    /// Duration snapshot of the active session.
+    duration: Option<f64>,
+    /// Debounced seek target (see `playback::wire_seek`).
+    pending_seek: Option<f64>,
+    position_timer: Timer,
+    seek_timer: Timer,
+}
+
+impl Default for GuiState {
+    fn default() -> Self {
+        Self {
+            player: None,
+            control: None,
+            duration: None,
+            pending_seek: None,
+            position_timer: Timer::default(),
+            seek_timer: Timer::default(),
+        }
+    }
+}
+
+impl GuiState {
+    /// Drop the active session, joining the decoder thread.
+    fn stop(&mut self) {
+        self.pending_seek = None;
+        self.duration = None;
+        self.control = None;
+        self.player = None;
+    }
+}
+
 /// Build the window, wire every callback and run the Slint event loop.
 pub fn run_gui(cli: &Cli) -> Result<()> {
     let window = MainWindow::new()?;
+    let state = Rc::new(RefCell::new(GuiState::default()));
 
-    // None in the config state, Some while a session is live.
-    let player_cell: Rc<RefCell<Option<PlayerControl>>> = Rc::new(RefCell::new(None));
-    let duration_cell: Rc<RefCell<Option<f64>>> = Rc::new(RefCell::new(None));
-
-    config::wire(&window, &player_cell, &duration_cell, cli);
-    playback::wire(&window, &player_cell, &duration_cell);
-    playback::wire_lifecycle(&window, &player_cell, &duration_cell);
+    config::wire(&window, &state, cli);
+    playback::wire(&window, &state);
+    playback::start_timers(&window, &state);
 
     window.set_ui_state("config".into());
     window.run()?;

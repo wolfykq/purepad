@@ -43,158 +43,195 @@ export component MainWindow inherits Window {
     callback adjust-volume-from-slider();
     callback adjust-volume-db(delta: float);
     callback reset-volume();
+    callback request-quit();
 
-    VerticalLayout {
-        padding: 12px;
-        spacing: 8px;
+    // The keyboard handler gets focus when the window opens.
+    forward-focus: key-handler;
+    key-handler := FocusScope {
+        key-pressed(event) => {
+            // Shortcuts are only active while a session is playing, so text
+            // fields in the config state keep their normal behavior.
+            if root.ui-state == "playing" {
+                if event.text == Key.Space {
+                    root.pause-clicked();
+                    return accept;
+                }
+                if event.text == Key.LeftArrow {
+                    root.seek-relative(-5.0);
+                    return accept;
+                }
+                if event.text == Key.RightArrow {
+                    root.seek-relative(5.0);
+                    return accept;
+                }
+                if event.text == Key.UpArrow {
+                    root.adjust-volume-db(3.0);
+                    return accept;
+                }
+                if event.text == Key.DownArrow {
+                    root.adjust-volume-db(-3.0);
+                    return accept;
+                }
+            }
+            if event.text == Key.Escape {
+                root.request-quit();
+                return accept;
+            }
+            reject
+        }
 
-        // ═══════════════ CONFIG STATE ═══════════════
-        if root.ui-state == "config" : VerticalLayout {
+        VerticalLayout {
+            padding: 12px;
             spacing: 8px;
 
-            HorizontalLayout {
-                spacing: 6px;
-                Text { text: "File:"; vertical-alignment: center; }
-                LineEdit {
-                    text <=> root.file-path;
-                    placeholder-text: "Path to audio file...";
-                    horizontal-stretch: 1;
+            // ═══════════════ CONFIG STATE ═══════════════
+            if root.ui-state == "config" : VerticalLayout {
+                spacing: 8px;
+
+                HorizontalLayout {
+                    spacing: 6px;
+                    Text { text: "File:"; vertical-alignment: center; }
+                    LineEdit {
+                        text <=> root.file-path;
+                        placeholder-text: "Path to audio file...";
+                        horizontal-stretch: 1;
+                    }
+                    Button {
+                        text: "Refresh Devs";
+                        clicked => { root.refresh-devices(); }
+                    }
                 }
+
+                HorizontalLayout {
+                    spacing: 6px;
+                    Text { text: "Device:"; vertical-alignment: center; }
+                    LineEdit {
+                        text <=> root.device-name;
+                        placeholder-text: "default";
+                        horizontal-stretch: 1;
+                    }
+                }
+
+                if root.available-devices != "" : Text {
+                    text: "Available: " + root.available-devices;
+                    font-size: 11px;
+                    color: #888888;
+                    wrap: word-wrap;
+                }
+
+                HorizontalLayout {
+                    spacing: 6px;
+                    Text { text: "Target Volume:"; vertical-alignment: center; }
+                    LineEdit {
+                        text <=> root.target-volume-text;
+                        placeholder-text: "e.g. -6.0";
+                        horizontal-stretch: 1;
+                    }
+                    Text { text: "dBFS"; vertical-alignment: center; }
+                    Button {
+                        text: "▶ Analyze";
+                        clicked => { root.analyze-clicked(); }
+                    }
+                }
+
+                HorizontalLayout {
+                    spacing: 6px;
+                    Text { text: "Initial Seek:"; vertical-alignment: center; }
+                    LineEdit {
+                        text <=> root.initial-seek-text;
+                        placeholder-text: "e.g. 1:30";
+                        horizontal-stretch: 1;
+                    }
+                    Text { text: "(optional)"; vertical-alignment: center; color: #888888; }
+                }
+
                 Button {
-                    text: "Refresh Devs";
-                    clicked => { root.refresh-devices(); }
+                    text: "▶ Play";
+                    clicked => { root.play-clicked(); }
                 }
             }
 
-            HorizontalLayout {
-                spacing: 6px;
-                Text { text: "Device:"; vertical-alignment: center; }
-                LineEdit {
-                    text <=> root.device-name;
-                    placeholder-text: "default";
-                    horizontal-stretch: 1;
+            // ═══════════════ PLAYING STATE ═══════════════
+            if root.ui-state == "playing" : VerticalLayout {
+                spacing: 8px;
+
+                HorizontalLayout {
+                    spacing: 16px;
+                    Text { text: "Device: " + root.device-name; font-size: 11px; }
+                }
+                HorizontalLayout {
+                    spacing: 16px;
+                    Text { text: "Peak: " + root.peak-db; font-size: 11px; }
+                    Text { text: "RMS: " + root.rms-db; font-size: 11px; }
+                }
+                HorizontalLayout {
+                    spacing: 16px;
+                    Text { text: "Duration: " + root.time-total; font-size: 11px; }
+                    Text { text: "Gain: " + root.gain-db; font-size: 11px; }
+                }
+
+                HorizontalLayout {
+                    spacing: 8px;
+                    Text { text: root.time-current; font-size: 14px; vertical-alignment: center; }
+                    Slider {
+                        minimum: 0.0;
+                        maximum: 1.0;
+                        value <=> root.progress;
+                        horizontal-stretch: 1;
+                        changed(value) => { root.seek-absolute(value); }
+                    }
+                    Text { text: root.time-total; font-size: 14px; vertical-alignment: center; }
+                }
+
+                HorizontalLayout {
+                    spacing: 8px;
+                    alignment: center;
+                    Button {
+                        text: "⏮ -5s";
+                        clicked => { root.seek-relative(-5.0); }
+                    }
+                    Button {
+                        text: root.paused ? "▶ Resume" : "⏸ Pause";
+                        clicked => { root.pause-clicked(); }
+                    }
+                    Button {
+                        text: "⏭ +5s";
+                        clicked => { root.seek-relative(5.0); }
+                    }
+                }
+
+                HorizontalLayout {
+                    spacing: 8px;
+                    Text { text: "Vol: " + root.volume-db; vertical-alignment: center; }
+                    Slider {
+                        minimum: 0.0;
+                        maximum: 1.0;
+                        value <=> root.volume-slider;
+                        horizontal-stretch: 1;
+                        changed(value) => { root.adjust-volume-from-slider(); }
+                    }
+                    Button {
+                        text: "Reset";
+                        clicked => { root.reset-volume(); }
+                    }
+                }
+
+                HorizontalLayout {
+                    spacing: 8px;
+                    Button {
+                        text: "■ Stop";
+                        clicked => { root.stop-clicked(); }
+                    }
                 }
             }
 
-            if root.available-devices != "" : Text {
-                text: "Available: " + root.available-devices;
-                font-size: 11px;
+            // ═══════════════ STATUS BAR (both states) ═══════════════
+            Text {
+                text: root.status-text;
+                font-size: 12px;
                 color: #888888;
                 wrap: word-wrap;
             }
-
-            HorizontalLayout {
-                spacing: 6px;
-                Text { text: "Target Volume:"; vertical-alignment: center; }
-                LineEdit {
-                    text <=> root.target-volume-text;
-                    placeholder-text: "e.g. -6.0";
-                    horizontal-stretch: 1;
-                }
-                Text { text: "dBFS"; vertical-alignment: center; }
-                Button {
-                    text: "▶ Analyze";
-                    clicked => { root.analyze-clicked(); }
-                }
-            }
-
-            HorizontalLayout {
-                spacing: 6px;
-                Text { text: "Initial Seek:"; vertical-alignment: center; }
-                LineEdit {
-                    text <=> root.initial-seek-text;
-                    placeholder-text: "e.g. 1:30";
-                    horizontal-stretch: 1;
-                }
-                Text { text: "(optional)"; vertical-alignment: center; color: #888888; }
-            }
-
-            Button {
-                text: "▶ Play";
-                clicked => { root.play-clicked(); }
-            }
-        }
-
-        // ═══════════════ PLAYING STATE ═══════════════
-        if root.ui-state == "playing" : VerticalLayout {
-            spacing: 8px;
-
-            HorizontalLayout {
-                spacing: 16px;
-                Text { text: "Device: " + root.device-name; font-size: 11px; }
-            }
-            HorizontalLayout {
-                spacing: 16px;
-                Text { text: "Peak: " + root.peak-db; font-size: 11px; }
-                Text { text: "RMS: " + root.rms-db; font-size: 11px; }
-            }
-            HorizontalLayout {
-                spacing: 16px;
-                Text { text: "Duration: " + root.time-total; font-size: 11px; }
-                Text { text: "Gain: " + root.gain-db; font-size: 11px; }
-            }
-
-            HorizontalLayout {
-                spacing: 8px;
-                Text { text: root.time-current; font-size: 14px; vertical-alignment: center; }
-                Slider {
-                    minimum: 0.0;
-                    maximum: 1.0;
-                    value <=> root.progress;
-                    horizontal-stretch: 1;
-                    changed(value) => { root.seek-absolute(value); }
-                }
-                Text { text: root.time-total; font-size: 14px; vertical-alignment: center; }
-            }
-
-            HorizontalLayout {
-                spacing: 8px;
-                alignment: center;
-                Button {
-                    text: "⏮ -5s";
-                    clicked => { root.seek-relative(-5.0); }
-                }
-                Button {
-                    text: root.paused ? "▶ Resume" : "⏸ Pause";
-                    clicked => { root.pause-clicked(); }
-                }
-                Button {
-                    text: "⏭ +5s";
-                    clicked => { root.seek-relative(5.0); }
-                }
-            }
-
-            HorizontalLayout {
-                spacing: 8px;
-                Text { text: "Vol: " + root.volume-db; vertical-alignment: center; }
-                Slider {
-                    minimum: 0.0;
-                    maximum: 1.0;
-                    value <=> root.volume-slider;
-                    horizontal-stretch: 1;
-                    changed(value) => { root.adjust-volume-from-slider(); }
-                }
-                Button {
-                    text: "Reset";
-                    clicked => { root.reset-volume(); }
-                }
-            }
-
-            HorizontalLayout {
-                spacing: 8px;
-                Button {
-                    text: "■ Stop";
-                    clicked => { root.stop-clicked(); }
-                }
-            }
-        }
-
-        // ═══════════════ STATUS BAR (both states) ═══════════════
-        Text {
-            text: root.status-text;
-            font-size: 12px;
-            color: #888888;
-            wrap: word-wrap;
         }
     }
 }
