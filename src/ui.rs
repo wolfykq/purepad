@@ -23,6 +23,7 @@ mod playback;
 slint::include_modules!();
 
 /// Long-lived UI state: the active session plus the timers that drive it.
+#[derive(Default)]
 pub(crate) struct GuiState {
     /// Owns the cpal stream and the decoder thread. `None` in the config state.
     player: Option<Player>,
@@ -34,19 +35,6 @@ pub(crate) struct GuiState {
     pending_seek: Option<f64>,
     position_timer: Timer,
     seek_timer: Timer,
-}
-
-impl Default for GuiState {
-    fn default() -> Self {
-        Self {
-            player: None,
-            control: None,
-            duration: None,
-            pending_seek: None,
-            position_timer: Timer::default(),
-            seek_timer: Timer::default(),
-        }
-    }
 }
 
 impl GuiState {
