@@ -51,7 +51,9 @@ pub fn resolve_device(name: &str) -> Result<cpal::Device> {
 
 #[cfg(test)]
 mod tests {
-    use super::{db_to_linear, db_to_slider, format_time, slider_to_db, MAX_VOLUME_DB, MIN_VOLUME_DB};
+    use super::{
+        db_to_linear, db_to_slider, format_time, slider_to_db, MAX_VOLUME_DB, MIN_VOLUME_DB,
+    };
 
     #[test]
     fn formats_time() {

@@ -178,10 +178,10 @@ fn wire_quit(window: &MainWindow, state: &Rc<RefCell<GuiState>>) {
 pub fn start_timers(window: &MainWindow, state: &Rc<RefCell<GuiState>>) {
     let state_weak = Rc::downgrade(state);
     let win_weak = window.as_weak();
-    state
-        .borrow()
-        .position_timer
-        .start(TimerMode::Repeated, Duration::from_millis(100), move || {
+    state.borrow().position_timer.start(
+        TimerMode::Repeated,
+        Duration::from_millis(100),
+        move || {
             let Some(state) = state_weak.upgrade() else {
                 return;
             };
@@ -210,7 +210,8 @@ pub fn start_timers(window: &MainWindow, state: &Rc<RefCell<GuiState>>) {
                 w.set_paused(true);
                 w.set_status_text("Finished".into());
             }
-        });
+        },
+    );
 
     let state = state.clone();
     window.window().on_close_requested(move || {
